@@ -1159,7 +1159,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	case modeSearch:
 		return m.handleSearchKey(k, msg)
 	case modeCommand:
-		return m.handleCommandKey(k)
+		return m.handleCommandKey(k, msg)
 	case modePlaylistPicker:
 		return m.handlePlaylistPickerKey(k)
 	default:
@@ -1311,11 +1311,12 @@ func (m *Model) handleSearchKey(k string, msg tea.KeyPressMsg) tea.Cmd {
 		m.searchCursor++
 		return m.scheduleSearch(m.searchQuery)
 	default:
-		if len(k) == 1 && k[0] >= 32 {
+		if text := msg.Key().Text; text != "" {
 			runes := []rune(m.searchQuery)
-			runes = append(runes[:m.searchCursor], append([]rune{rune(k[0])}, runes[m.searchCursor:]...)...)
+			input := []rune(text)
+			runes = append(runes[:m.searchCursor], append(input, runes[m.searchCursor:]...)...)
 			m.searchQuery = string(runes)
-			m.searchCursor++
+			m.searchCursor += len(input)
 			return m.scheduleSearch(m.searchQuery)
 		}
 	}
@@ -1360,7 +1361,7 @@ func (m *Model) commandSuggestions() []cmdEntry {
 	return out
 }
 
-func (m *Model) handleCommandKey(k string) tea.Cmd {
+func (m *Model) handleCommandKey(k string, msg tea.KeyPressMsg) tea.Cmd {
 	switch k {
 	case "esc":
 		m.mode = modeNormal
@@ -1395,15 +1396,16 @@ func (m *Model) handleCommandKey(k string) tea.Cmd {
 		}
 	case "backspace":
 		if len(m.cmdBuf) > 0 {
-			m.cmdBuf = m.cmdBuf[:len(m.cmdBuf)-1]
+			runes := []rune(m.cmdBuf)
+			m.cmdBuf = string(runes[:len(runes)-1])
 			m.cmdSuggIdx = 0
 		}
 	case "space":
 		m.cmdBuf += " "
 		m.cmdSuggIdx = 0
 	default:
-		if len(k) == 1 && k[0] >= 32 {
-			m.cmdBuf += k
+		if text := msg.Key().Text; text != "" {
+			m.cmdBuf += text
 			m.cmdSuggIdx = 0
 		}
 	}
@@ -2937,7 +2939,40 @@ func (m *Model) View() tea.View {
 	}
 	v := tea.NewView(content)
 	v.AltScreen = true
+	if cursor := m.textInputCursor(); cursor != nil {
+		// IMEs use the terminal cursor for preedit and candidate placement.
+		// The rendered █/_ markers are only visual; leaving the native cursor
+		// hidden lets unrelated animations move the IME insertion point.
+		v.Cursor = cursor
+	}
 	return v
+}
+
+func (m *Model) textInputCursor() *tea.Cursor {
+	if m.width <= 0 || m.height <= 0 {
+		return nil
+	}
+
+	var x, y int
+	switch m.mode {
+	case modeSearch:
+		runes := []rune(m.searchQuery)
+		cur := min(m.searchCursor, len(runes))
+		x = 5 + lipgloss.Width(string(runes[:cur]))
+		y = 4 + m.nowPlayingHeight()
+	case modeCommand:
+		commandPrefix := styles.ModeCommand.Render("CMD") + "  :"
+		x = 2 + lipgloss.Width(commandPrefix) + lipgloss.Width(m.cmdBuf)
+		y = 5 + m.nowPlayingHeight() + m.panelHeight()
+	default:
+		return nil
+	}
+
+	x = max(0, min(x, m.width-1))
+	y = max(0, min(y, m.height-1))
+	cursor := tea.NewCursor(x, y)
+	cursor.Color = styles.ColorAccent
+	return cursor
 }
 
 // renderBoxLayout renders the full boxed UI.

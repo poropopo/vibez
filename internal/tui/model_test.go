@@ -21,6 +21,7 @@ import (
 	"github.com/simone-vibes/vibez/internal/player"
 	"github.com/simone-vibes/vibez/internal/provider"
 	"github.com/simone-vibes/vibez/internal/tui/art"
+	"github.com/simone-vibes/vibez/internal/tui/styles"
 	"github.com/simone-vibes/vibez/internal/tui/views"
 )
 
@@ -883,6 +884,46 @@ func TestHandleSearchKey_Typing_AppendsToQuery(t *testing.T) {
 
 	if m.searchQuery != "hell" {
 		t.Errorf("searchQuery = %q, want %q", m.searchQuery, "hell")
+	}
+}
+
+func TestHandleSearchKey_Typing_InsertsJapaneseText(t *testing.T) {
+	m := newModel(nil)
+	m.mode = modeSearch
+
+	for _, text := range []string{"日", "本", "語"} {
+		msg := tea.KeyPressMsg{Code: []rune(text)[0], Text: text}
+		m.handleSearchKey(msg.String(), msg)
+	}
+
+	if m.searchQuery != "日本語" {
+		t.Errorf("searchQuery = %q, want %q", m.searchQuery, "日本語")
+	}
+	if m.searchCursor != 3 {
+		t.Errorf("searchCursor = %d, want 3", m.searchCursor)
+	}
+}
+
+func TestHandleCommandKey_Typing_InsertsJapaneseText(t *testing.T) {
+	m := newModel(nil)
+	m.mode = modeCommand
+
+	msg := tea.KeyPressMsg{Code: tea.KeyExtended, Text: "日本語"}
+	m.handleCommandKey(msg.String(), msg)
+
+	if m.cmdBuf != "日本語" {
+		t.Errorf("cmdBuf = %q, want %q", m.cmdBuf, "日本語")
+	}
+}
+
+func TestHandleCommandKey_Backspace_DeletesJapaneseRune(t *testing.T) {
+	m := newModel(nil)
+	m.cmdBuf = "日本語"
+
+	m.handleCommandKey("backspace", tea.KeyPressMsg{})
+
+	if m.cmdBuf != "日本" {
+		t.Errorf("cmdBuf after backspace = %q, want %q", m.cmdBuf, "日本")
 	}
 }
 
@@ -2054,7 +2095,7 @@ func TestHandleCommandKey_Esc_ClearsAndReturnsNormal(t *testing.T) {
 	m := newModel(nil)
 	m.mode = modeCommand
 	m.cmdBuf = "some-cmd"
-	m.handleCommandKey("esc")
+	m.handleCommandKey("esc", tea.KeyPressMsg{})
 	if m.mode != modeNormal {
 		t.Error("esc should return to normal mode")
 	}
@@ -2066,7 +2107,7 @@ func TestHandleCommandKey_Esc_ClearsAndReturnsNormal(t *testing.T) {
 func TestHandleCommandKey_Backspace_DeletesChar(t *testing.T) {
 	m := newModel(nil)
 	m.cmdBuf = "quit"
-	m.handleCommandKey("backspace")
+	m.handleCommandKey("backspace", tea.KeyPressMsg{})
 	if m.cmdBuf != "qui" {
 		t.Errorf("cmdBuf after backspace = %q, want %q", m.cmdBuf, "qui")
 	}
@@ -2075,15 +2116,15 @@ func TestHandleCommandKey_Backspace_DeletesChar(t *testing.T) {
 func TestHandleCommandKey_Backspace_Empty_NoOp(t *testing.T) {
 	m := newModel(nil)
 	m.cmdBuf = ""
-	m.handleCommandKey("backspace") // should not panic
+	m.handleCommandKey("backspace", tea.KeyPressMsg{}) // should not panic
 }
 
 func TestHandleCommandKey_Typing_AppendsToCmdBuf(t *testing.T) {
 	m := newModel(nil)
 	m.cmdBuf = "q"
-	m.handleCommandKey("u")
-	m.handleCommandKey("i")
-	m.handleCommandKey("t")
+	m.handleCommandKey("u", tea.KeyPressMsg{Code: 'u', Text: "u"})
+	m.handleCommandKey("i", tea.KeyPressMsg{Code: 'i', Text: "i"})
+	m.handleCommandKey("t", tea.KeyPressMsg{Code: 't', Text: "t"})
 	if m.cmdBuf != "quit" {
 		t.Errorf("cmdBuf = %q, want %q", m.cmdBuf, "quit")
 	}
@@ -2092,7 +2133,7 @@ func TestHandleCommandKey_Typing_AppendsToCmdBuf(t *testing.T) {
 func TestHandleCommandKey_Tab_CompletesSuggestion(t *testing.T) {
 	m := newModel(nil)
 	m.cmdBuf = "sa" // matches "save"
-	m.handleCommandKey("tab")
+	m.handleCommandKey("tab", tea.KeyPressMsg{})
 	if !strings.HasPrefix(m.cmdBuf, "save") {
 		t.Errorf("tab should complete suggestion, got %q", m.cmdBuf)
 	}
@@ -2102,7 +2143,7 @@ func TestHandleCommandKey_Up_DecreaseSuggIdx(t *testing.T) {
 	m := newModel(nil)
 	m.cmdBuf = "sa"
 	m.cmdSuggIdx = 1
-	m.handleCommandKey("up")
+	m.handleCommandKey("up", tea.KeyPressMsg{})
 	if m.cmdSuggIdx != 0 {
 		t.Errorf("up should decrease suggIdx, got %d", m.cmdSuggIdx)
 	}
@@ -2112,7 +2153,7 @@ func TestHandleCommandKey_Down_IncreaseSuggIdx(t *testing.T) {
 	m := newModel(nil)
 	m.cmdBuf = "sa"
 	m.cmdSuggIdx = 0
-	m.handleCommandKey("down")
+	m.handleCommandKey("down", tea.KeyPressMsg{})
 	// Should increase if there are suggestions.
 	if m.cmdSuggIdx < 0 {
 		t.Error("down should not set suggIdx negative")
@@ -2123,7 +2164,7 @@ func TestHandleCommandKey_CtrlP_DecreaseSuggIdx(t *testing.T) {
 	m := newModel(nil)
 	m.cmdBuf = "sa"
 	m.cmdSuggIdx = 1
-	m.handleCommandKey("ctrl+p")
+	m.handleCommandKey("ctrl+p", tea.KeyPressMsg{})
 	if m.cmdSuggIdx != 0 {
 		t.Errorf("ctrl+p should decrease suggIdx, got %d", m.cmdSuggIdx)
 	}
@@ -2133,7 +2174,7 @@ func TestHandleCommandKey_CtrlN_IncreaseSuggIdx(t *testing.T) {
 	m := newModel(nil)
 	m.cmdBuf = "sa"
 	m.cmdSuggIdx = 0
-	m.handleCommandKey("ctrl+n")
+	m.handleCommandKey("ctrl+n", tea.KeyPressMsg{})
 	// Just verify no panic.
 }
 
@@ -2141,7 +2182,7 @@ func TestHandleCommandKey_Enter_ExecutesCommand(t *testing.T) {
 	m := newModel(nil)
 	m.mode = modeCommand
 	m.cmdBuf = "debug-logs"
-	cmd := m.handleCommandKey("enter")
+	cmd := m.handleCommandKey("enter", tea.KeyPressMsg{})
 	_ = cmd
 	if m.mode != modeNormal {
 		t.Error("enter should return to normal mode after executing command")
@@ -2824,6 +2865,47 @@ func TestCommandLines_Empty(t *testing.T) {
 	}
 }
 
+func TestModel_View_SearchCursorTracksUnicodeInput(t *testing.T) {
+	m := newModel(nil)
+	m.width = 100
+	m.height = 30
+	m.mode = modeSearch
+	m.searchQuery = "日本語"
+	m.searchCursor = 2
+
+	view := m.View()
+	if view.Cursor == nil {
+		t.Fatal("search mode should expose a native terminal cursor")
+	}
+
+	wantX := 5 + lipgloss.Width("日本")
+	wantY := 4 + m.nowPlayingHeight()
+	if view.Cursor.X != wantX || view.Cursor.Y != wantY {
+		t.Errorf("search cursor = (%d, %d), want (%d, %d)",
+			view.Cursor.X, view.Cursor.Y, wantX, wantY)
+	}
+}
+
+func TestModel_View_CommandCursorTracksUnicodeInput(t *testing.T) {
+	m := newModel(nil)
+	m.width = 100
+	m.height = 30
+	m.mode = modeCommand
+	m.cmdBuf = "日本"
+
+	commandPrefix := styles.ModeCommand.Render("CMD") + "  :"
+	wantX := 2 + lipgloss.Width(commandPrefix) + lipgloss.Width(m.cmdBuf)
+	wantY := 5 + m.nowPlayingHeight() + m.panelHeight()
+	view := m.View()
+	if view.Cursor == nil {
+		t.Fatal("command mode should expose a native terminal cursor")
+	}
+	if view.Cursor.X != wantX || view.Cursor.Y != wantY {
+		t.Errorf("command cursor = (%d, %d), want (%d, %d)",
+			view.Cursor.X, view.Cursor.Y, wantX, wantY)
+	}
+}
+
 // ─── Additional Update coverage ─────────────────────────────────────────────
 
 func TestModel_Update_GlowTickMsg(t *testing.T) {
@@ -3308,7 +3390,7 @@ func TestHandleSearchKey_Space_InsertsSpaceInQuery(t *testing.T) {
 func TestHandleCommandKey_Space_AppendsSpace(t *testing.T) {
 	m := newModel(nil)
 	m.cmdBuf = "save"
-	m.handleCommandKey("space")
+	m.handleCommandKey("space", tea.KeyPressMsg{})
 	if m.cmdBuf != "save " {
 		t.Errorf("cmdBuf after space = %q, want %q", m.cmdBuf, "save ")
 	}
