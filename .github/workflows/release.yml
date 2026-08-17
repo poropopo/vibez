@@ -30,19 +30,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --fix-missing libwebkit2gtk-4.1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       - name: Install garble
-        run: go install mvdan.cc/garble@v0.15.0
+        run: go install mvdan.cc/garble@v0.16.0
 
-      - name: Generate Apple Developer Token
-        id: devtoken
-        env:
-          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_PRIVATE_KEY: ${{ secrets.APPLE_PRIVATE_KEY }}
-        run: |
-          TOKEN=$(go run ./scripts/gen-devtoken)
-          # Mask the token so it never appears in logs
-          echo "::add-mask::$TOKEN"
-          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
 
       - name: Extract CHANGELOG entry
         id: changelog
@@ -62,7 +51,6 @@ jobs:
           args: release --clean --release-notes=release_notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLE_DEV_TOKEN: ${{ steps.devtoken.outputs.token }}
           PROJECT_DIR: ${{ github.workspace }}
           # Prevent Go from downloading a different toolchain into GOMODCACHE,
           # which garble cannot patch (overlay restrictions on GOMODCACHE).

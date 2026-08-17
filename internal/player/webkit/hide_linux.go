@@ -71,16 +71,14 @@ static WebKitWebView* vibez_find_webview(GtkWidget* w) {
     return result;
 }
 
-// vibez_load_html_localhost loads HTML content with "http://localhost/" as the
-// base URI so the page gets a "potentially trustworthy" secure context.
-// webview_go's SetHtml() uses a NULL base URI which gives the page a null
-// (opaque) origin — not a secure context. EME (navigator.requestMediaKeySystemAccess)
-// is only exposed in secure contexts, so without this it always throws TypeError.
-static void vibez_load_html_localhost(void* win_ptr, const char* html) {
+// vibez_load_html_apple loads HTML content with "https://music.apple.com/" as
+// the base URI. This gives the page both a secure context for EME and the
+// Apple origin required by MusicKit web-session credentials.
+static void vibez_load_html_apple(void* win_ptr, const char* html) {
     if (!win_ptr || !html) return;
     WebKitWebView* wv = vibez_find_webview(GTK_WIDGET(win_ptr));
     if (!wv) return;
-    webkit_web_view_load_html(wv, html, "http://localhost/");
+    webkit_web_view_load_html(wv, html, "https://music.apple.com/");
 }
 
 // vibez_allow_autoplay disables WebKit's "user gesture required for media
@@ -135,13 +133,11 @@ func allowAutoplay(ptr unsafe.Pointer) {
 	C.vibez_allow_autoplay(ptr)
 }
 
-// loadHTMLLocalhost loads HTML content with "http://localhost/" as the base URI
-// so the page gets a secure context. This is required for EME
-// (navigator.requestMediaKeySystemAccess) which is only available in secure
-// contexts. webview_go's SetHtml uses a null base URI (opaque origin) which
-// blocks EME with a TypeError even when the EME API is enabled in settings.
-func loadHTMLLocalhost(ptr unsafe.Pointer, html string) {
+// loadHTMLAppleOrigin loads HTML content with "https://music.apple.com/" as
+// the base URI. This is a secure context for EME and gives MusicKit requests
+// the Apple origin required by web-session credentials.
+func loadHTMLAppleOrigin(ptr unsafe.Pointer, html string) {
 	cs := C.CString(html)
 	defer C.free(unsafe.Pointer(cs))
-	C.vibez_load_html_localhost(ptr, cs)
+	C.vibez_load_html_apple(ptr, cs)
 }

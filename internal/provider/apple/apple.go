@@ -36,12 +36,29 @@ type AppleProvider struct {
 }
 
 func New(cfg *config.Config) *AppleProvider {
+	baseURL := defaultBaseURL
+	if cfg.AppleMediaUserToken != "" {
+		baseURL = defaultCatalogURL
+	}
 	return &AppleProvider{
 		cfg:            cfg,
 		client:         &http.Client{Timeout: 15 * time.Second},
-		baseURL:        defaultBaseURL,
+		baseURL:        baseURL,
 		catalogBaseURL: defaultCatalogURL,
 	}
+}
+
+func (a *AppleProvider) setAuthHeaders(req *http.Request) {
+	req.Header.Set("Authorization", "Bearer "+a.cfg.AppleDeveloperToken)
+	if a.cfg.AppleMediaUserToken != "" {
+		req.Header.Set("Media-User-Token", a.cfg.AppleMediaUserToken)
+		req.Header.Set("Origin", "https://music.apple.com")
+		req.Header.Set("Referer", "https://music.apple.com/")
+		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+		req.Header.Set("x-apple-renewal", "true")
+		return
+	}
+	req.Header.Set("Music-User-Token", a.cfg.AppleUserToken)
 }
 
 type storefrontResponse struct {
@@ -86,7 +103,8 @@ func (a *AppleProvider) SetBaseURL(url string) {
 }
 
 func (a *AppleProvider) IsAuthenticated() bool {
-	return a.cfg.AppleDeveloperToken != "" && a.cfg.AppleUserToken != ""
+	return a.cfg.AppleDeveloperToken != "" &&
+		(a.cfg.AppleUserToken != "" || a.cfg.AppleMediaUserToken != "")
 }
 
 func (a *AppleProvider) newRequest(ctx context.Context, method, endpoint string) (*http.Request, error) {
@@ -101,9 +119,9 @@ func (a *AppleProvider) newRequest(ctx context.Context, method, endpoint string)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+a.cfg.AppleDeveloperToken)
-	req.Header.Set("Music-User-Token", a.cfg.AppleUserToken)
+	a.setAuthHeaders(req)
 	return req, nil
+
 }
 
 // newCatalogRequest builds a request against the catalog (amp-api) base URL.
@@ -122,9 +140,7 @@ func (a *AppleProvider) newCatalogRequest(ctx context.Context, method, endpoint 
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+a.cfg.AppleDeveloperToken)
-	req.Header.Set("Music-User-Token", a.cfg.AppleUserToken)
-	req.Header.Set("Origin", "https://music.apple.com")
+	a.setAuthHeaders(req)
 	return req, nil
 }
 
@@ -156,7 +172,7 @@ func formatAPIError(statusCode int, status string, body []byte) string {
 		msg += ": " + trimmed
 	}
 	if statusCode == http.StatusUnauthorized {
-		msg += ". Re-run `vibez login`; if you're using a local build, also refresh apple_developer_token."
+		msg += ". Re-run `vibez auth login` and refresh the saved Apple Music credential."
 	}
 	return msg
 }
@@ -1131,8 +1147,7 @@ func (a *AppleProvider) CreatePlaylist(ctx context.Context, name string, trackID
 	if err != nil {
 		return provider.Playlist{}, err
 	}
-	req.Header.Set("Authorization", "Bearer "+a.cfg.AppleDeveloperToken)
-	req.Header.Set("Music-User-Token", a.cfg.AppleUserToken)
+	a.setAuthHeaders(req)
 	req.Header.Set("Content-Type", "application/json")
 
 	var resp createPlaylistResponse
@@ -1166,8 +1181,7 @@ func (a *AppleProvider) AddToPlaylist(ctx context.Context, playlistID, trackID s
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+a.cfg.AppleDeveloperToken)
-	req.Header.Set("Music-User-Token", a.cfg.AppleUserToken)
+	a.setAuthHeaders(req)
 	req.Header.Set("Content-Type", "application/json")
 	return a.do(req, nil)
 }
@@ -1196,8 +1210,7 @@ func (a *AppleProvider) resolveCatalogSongID(ctx context.Context, libraryID stri
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("Authorization", "Bearer "+a.cfg.AppleDeveloperToken)
-	req.Header.Set("Music-User-Token", a.cfg.AppleUserToken)
+	a.setAuthHeaders(req)
 
 	var resp stationTracksResponse // same shape: { data: [songResource] }
 	if err := a.do(req, &resp); err != nil {
@@ -1219,8 +1232,7 @@ func (a *AppleProvider) stationNextTracksPage(ctx context.Context, catalogID str
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+a.cfg.AppleDeveloperToken)
-	req.Header.Set("Music-User-Token", a.cfg.AppleUserToken)
+	a.setAuthHeaders(req)
 	req.Header.Set("Content-Type", "application/json")
 
 	var resp stationTracksResponse
@@ -1300,8 +1312,7 @@ func (a *AppleProvider) LoveSong(ctx context.Context, catalogID string, loved bo
 		if err != nil {
 			return fmt.Errorf("LoveSong: add to library: %w", err)
 		}
-		addReq.Header.Set("Authorization", "Bearer "+a.cfg.AppleDeveloperToken)
-		addReq.Header.Set("Music-User-Token", a.cfg.AppleUserToken)
+		a.setAuthHeaders(addReq)
 		if err := a.do(addReq, nil); err != nil {
 			// Non-fatal: song may already be in library.
 			_ = err
@@ -1316,8 +1327,7 @@ func (a *AppleProvider) LoveSong(ctx context.Context, catalogID string, loved bo
 		if err != nil {
 			return fmt.Errorf("LoveSong: delete rating: %w", err)
 		}
-		delReq.Header.Set("Authorization", "Bearer "+a.cfg.AppleDeveloperToken)
-		delReq.Header.Set("Music-User-Token", a.cfg.AppleUserToken)
+		a.setAuthHeaders(delReq)
 		return a.do(delReq, nil)
 	}
 
@@ -1333,8 +1343,7 @@ func (a *AppleProvider) LoveSong(ctx context.Context, catalogID string, loved bo
 	if err != nil {
 		return fmt.Errorf("LoveSong: %w", err)
 	}
-	putReq.Header.Set("Authorization", "Bearer "+a.cfg.AppleDeveloperToken)
-	putReq.Header.Set("Music-User-Token", a.cfg.AppleUserToken)
+	a.setAuthHeaders(putReq)
 	putReq.Header.Set("Content-Type", "application/json")
 	return a.do(putReq, nil)
 }

@@ -12,7 +12,6 @@ builds:
     ldflags:
       - -s -w
       - -X 'github.com/simone-vibes/vibez/internal/version.Version={{ .Version }}'
-      - -X 'github.com/simone-vibes/vibez/internal/auth.devToken={{ .Env.APPLE_DEV_TOKEN }}'
     env:
       - CGO_ENABLED=1
       - PKG_CONFIG_PATH={{ .Env.PROJECT_DIR }}/pkg-config
@@ -33,7 +32,6 @@ builds:
     ldflags:
       - -s -w
       - -X 'github.com/simone-vibes/vibez/internal/version.Version={{ .Version }}'
-      - -X 'github.com/simone-vibes/vibez/internal/auth.devToken={{ .Env.APPLE_DEV_TOKEN }}'
     env:
       - CGO_ENABLED=0
       - GOTOOLCHAIN=local

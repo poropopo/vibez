@@ -81,12 +81,10 @@ func runTUI(_ *cobra.Command, _ []string) error {
 		return err
 	}
 
-	auth.ApplyEmbedded(cfg)
-	lastfm.ApplyEmbedded(cfg)
-
-	if cfg.AppleDeveloperToken == "" {
-		return fmt.Errorf("apple developer token not set.\n\nSet apple_developer_token in ~/.config/vibez/config.json\nor run: go run ./scripts/gen-devtoken")
+	if err := auth.Prepare(cfg); err != nil {
+		return err
 	}
+	lastfm.ApplyEmbedded(cfg)
 
 	// Install icon and .desktop entry on every launch (idempotent, best-effort).
 	// The .desktop file has NoDisplay=true so it stays invisible to app launchers
@@ -96,6 +94,9 @@ func runTUI(_ *cobra.Command, _ []string) error {
 	opts.IconPath = iconPath
 
 	onUserToken := func(token string) {
+		if auth.ClientTokenMode(cfg) {
+			return
+		}
 		cfg.AppleUserToken = token
 		if saveErr := cfg.Save(""); saveErr != nil && debug {
 			fmt.Fprintf(os.Stderr, "debug: saving user token: %v\n", saveErr)

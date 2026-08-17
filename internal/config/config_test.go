@@ -147,6 +147,7 @@ func TestSave_RoundTrip(t *testing.T) {
 	original := &config.Config{
 		AppleDeveloperToken: "devtoken",
 		AppleUserToken:      "usertoken",
+		AppleMediaUserToken: "media-token",
 		AppleKeyID:          "KEYID123",
 		AppleTeamID:         "TEAMID456",
 		StoreFront:          "de",
@@ -169,6 +170,9 @@ func TestSave_RoundTrip(t *testing.T) {
 	}
 	if loaded.AppleUserToken != original.AppleUserToken {
 		t.Errorf("AppleUserToken mismatch")
+	}
+	if loaded.AppleMediaUserToken != original.AppleMediaUserToken {
+		t.Errorf("AppleMediaUserToken mismatch")
 	}
 	if loaded.StoreFront != original.StoreFront {
 		t.Errorf("StoreFront mismatch")

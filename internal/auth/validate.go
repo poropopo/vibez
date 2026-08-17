@@ -29,6 +29,10 @@ const (
 	// absent. Logging in again cannot fix it, because MusicKit needs a valid
 	// developer token before it will ask the user to authorize anything.
 	DeveloperTokenRejected
+	// ClientTokenRejected means the unofficial media-user-token cookie is
+	// expired or revoked and must be copied from a signed-in Apple Music web
+	// session again.
+	ClientTokenRejected
 )
 
 // DeveloperTokenStatus is a one-line summary for a status bar.
@@ -92,6 +96,10 @@ const (
 // probe makes one lightweight Apple Music request. An empty userToken sends
 // the developer token alone.
 func probe(url, devToken, userToken string) probeResult {
+	return probeWithHeader(url, devToken, userToken, "Music-User-Token")
+}
+
+func probeWithHeader(url, devToken, userToken, userHeader string) probeResult {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -100,8 +108,14 @@ func probe(url, devToken, userToken string) probeResult {
 		return probeInconclusive
 	}
 	req.Header.Set("Authorization", "Bearer "+devToken)
+	if userHeader == "Media-User-Token" {
+		req.Header.Set("Origin", "https://music.apple.com")
+		req.Header.Set("Referer", "https://music.apple.com/")
+		req.Header.Set("User-Agent", webUserAgent)
+		req.Header.Set("x-apple-renewal", "true")
+	}
 	if userToken != "" {
-		req.Header.Set("Music-User-Token", userToken)
+		req.Header.Set(userHeader, userToken)
 	}
 
 	resp, err := http.DefaultClient.Do(req)

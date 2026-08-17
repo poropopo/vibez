@@ -143,16 +143,29 @@ brew install --cask google-chrome
 ```bash
 git clone https://github.com/simonepelosi/vibez
 cd vibez
-make build-with-token   # requires APPLE_KEY_ID, APPLE_TEAM_ID, APPLE_PRIVATE_KEY
-make install            # same, plus copies the binary to ~/.local/bin
+
+# Release binary: no Apple Developer account or signing key required.
+go install mvdan.cc/garble@v0.16.0
+make release
+install -Dm755 vibez ~/.local/bin/vibez
 ```
 
-`make install` reads those credentials from the environment or a gitignored
-`.env`, so the copy on your `PATH` is rebuilt rather than left to go stale.
-Embedded tokens expire after 30 days — re-run it when the catalog starts
-returning 401s. Override the location with `make install PREFIX=/usr/local`.
+The release binary discovers Apple Music's public web access token at runtime.
+`vibez auth login` asks for the `media-user-token` cookie from a signed-in
+Apple Music web session. An Apple Music subscription is still required.
 
-**Requirements:** Linux x86-64 or arm64, or macOS · Go 1.26+ · WebKit/GStreamer development packages on Linux · Google Chrome on macOS · on Linux arm64, a system Chromium + Widevine CDM for full-track playback (e.g. `pacman -S chromium widevine`) · Apple Developer Account with a MusicKit key
+For contributor-only testing of the official MusicKit flow, build with your own
+developer credentials:
+
+```bash
+APPLE_KEY_ID=... APPLE_TEAM_ID=... APPLE_PRIVATE_KEY="$(cat AuthKey.p8)" make build-with-token
+```
+
+**Requirements:** Linux x86-64 or arm64, or macOS · Go 1.26+ · Garble v0.16.0
+for release builds · WebKit/GStreamer development packages on Linux · Google
+Chrome on macOS · on Linux arm64, a system Chromium + Widevine CDM for
+full-track playback (e.g. `pacman -S chromium widevine`) · an Apple Music
+subscription
 
 ---
 
@@ -161,7 +174,7 @@ returning 401s. Override the location with `make install PREFIX=/usr/local`.
 ```bash
 vibez                       # launch the TUI
 vibez --demo                # try vibez with built-in fake tracks — no account needed
-vibez auth login            # open Apple ID login (Chrome window)
+vibez auth login            # paste the media-user-token from Apple Music web
 vibez auth status           # check current auth state
 vibez auth logout           # clear saved tokens
 vibez auth lastfm login     # connect your Last.fm account (optional)

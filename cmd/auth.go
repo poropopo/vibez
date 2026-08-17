@@ -21,6 +21,10 @@ var authLoginCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("loading config: %w", err)
 		}
+		auth.ApplyEmbedded(cfg)
+		if auth.ClientTokenMode(cfg) || cfg.AppleDeveloperToken == "" {
+			return auth.LoginClient(cfg)
+		}
 		return auth.Login(cfg)
 	},
 }
@@ -45,7 +49,7 @@ var authStatusCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("loading config: %w", err)
 		}
-		if cfg.AppleUserToken == "" {
+		if !auth.HasUserToken(cfg) {
 			fmt.Println("Not authenticated.")
 			return nil
 		}
@@ -53,7 +57,11 @@ var authStatusCmd = &cobra.Command{
 		if sf == "" {
 			sf = "auto-detected"
 		}
-		fmt.Printf("Authenticated with Apple Music (storefront: %s)\n", sf)
+		if auth.ClientTokenMode(cfg) {
+			fmt.Printf("Authenticated with Apple Music web client token (storefront: %s)\n", sf)
+		} else {
+			fmt.Printf("Authenticated with Apple Music (storefront: %s)\n", sf)
+		}
 		return nil
 	},
 }

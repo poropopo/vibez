@@ -17,6 +17,7 @@ type Config struct {
 
 	AppleDeveloperToken string `json:"apple_developer_token"`
 	AppleUserToken      string `json:"apple_user_token"`
+	AppleMediaUserToken string `json:"apple_media_user_token,omitempty"`
 	AppleKeyID          string `json:"apple_key_id"`
 	AppleTeamID         string `json:"apple_team_id"`
 	StoreFront          string `json:"storefront"`

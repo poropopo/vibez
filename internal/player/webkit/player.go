@@ -145,10 +145,9 @@ func New(devToken, userToken, storefront string, audioBitrateKbps int) (*Player,
 		return nil, err
 	}
 
-	// Load the HTML with "http://localhost/" as the base URI so the page has
-	// a "potentially trustworthy" secure context. EME (requestMediaKeySystemAccess)
-	// is only available in secure contexts — SetHtml's null origin blocks it.
-	loadHTMLLocalhost(w.Window(), html)
+	// The Apple origin is also required for web-session credentials; HTTPS
+	// keeps the page a secure context for EME.
+	loadHTMLAppleOrigin(w.Window(), html)
 	p.w = w
 	return p, nil
 }

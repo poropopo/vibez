@@ -6,8 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
-	"net/http"
 	"os"
 	"strings"
 	"sync"
@@ -35,7 +33,6 @@ type Player struct {
 	pw           *playwright.Playwright
 	closeBrowser func()
 	page         playwright.Page
-	srv          *http.Server
 
 	mu                 sync.RWMutex
 	state              player.State
@@ -54,22 +51,7 @@ func New(devToken, userToken, storefront string, wsl bool, audioBitrateKbps int)
 		return nil, fmt.Errorf("cdp: render html: %w", err)
 	}
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return nil, fmt.Errorf("cdp: listen: %w", err)
-	}
-	port := ln.Addr().(*net.TCPAddr).Port
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(html))
-	})
-	srv := &http.Server{Handler: mux, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
-	go func() { _ = srv.Serve(ln) }()
-
 	p := &Player{
-		srv:     srv,
 		readyCh: make(chan struct{}),
 		errCh:   make(chan error, 1),
 		doneCh:  make(chan struct{}),
@@ -77,7 +59,6 @@ func New(devToken, userToken, storefront string, wsl bool, audioBitrateKbps int)
 
 	pw, err := runPlaywright()
 	if err != nil {
-		_ = srv.Close()
 		return nil, err
 	}
 	p.pw = pw
@@ -86,14 +67,12 @@ func New(devToken, userToken, storefront string, wsl bool, audioBitrateKbps int)
 	if _, err := os.Stat(chromePath); err != nil {
 		chromePath = ChromePath() // fall back if link not yet created
 	}
-	// Use headless when we have a saved token (no auth UI needed); show a real
-	// window for first-run interactive login.
+	// Use headless when we have a saved token (no auth UI is needed).
 	headless := userToken != ""
 
 	pg, closeBrowser, err := launchBrowser(pw, chromePath, headless, wsl)
 	if err != nil {
 		_ = pw.Stop()
-		_ = srv.Close()
 		return nil, fmt.Errorf("cdp: launch browser: %w", err)
 	}
 	p.closeBrowser = closeBrowser
@@ -204,14 +183,32 @@ func New(devToken, userToken, storefront string, wsl bool, audioBitrateKbps int)
 		if err := pg.ExposeFunction(name, fn); err != nil {
 			closeBrowser()
 			_ = pw.Stop()
-			_ = srv.Close()
 			return nil, fmt.Errorf("cdp: expose %s: %w", name, err)
 		}
 	}
 
-	srvURL := fmt.Sprintf("http://127.0.0.1:%d", port)
+	// Serve the player from Apple's origin so the browser sends the origin
+	// required by MusicKit web credentials, without loading Apple's full UI.
+	if err := pg.Route("https://music.apple.com/**", func(route playwright.Route) {
+		if route.Request().URL() != "https://music.apple.com/" {
+			_ = route.Continue()
+			return
+		}
+		contentType := "text/html; charset=utf-8"
+		_ = route.Fulfill(playwright.RouteFulfillOptions{
+			Body:        html,
+			ContentType: &contentType,
+		})
+	}); err != nil {
+		closeBrowser()
+		_ = pw.Stop()
+		return nil, fmt.Errorf("cdp: route player page: %w", err)
+	}
+
 	go func() {
-		if _, err := pg.Goto(srvURL); err != nil {
+		if _, err := pg.Goto("https://music.apple.com/", playwright.PageGotoOptions{
+			WaitUntil: playwright.WaitUntilStateCommit,
+		}); err != nil {
 			select {
 			case <-p.doneCh:
 			default:
@@ -349,7 +346,6 @@ func (p *Player) Run() {
 		p.closeBrowser()
 	}
 	_ = p.pw.Stop()
-	_ = p.srv.Close()
 }
 
 func (p *Player) Terminate() {

@@ -43,7 +43,21 @@ func runCDPFlow(cfg *config.Config, opts tui.Options, onUserToken, onStorefront 
 			return
 		}
 
-		if cfg.AppleUserToken != "" {
+		clientAuthRejected := false
+		if auth.ClientTokenMode(cfg) {
+			prog.Send(tui.InitStatusMsg("Checking Apple Music client token..."))
+			switch auth.CheckClientToken(cfg.AppleDeveloperToken, cfg.AppleMediaUserToken) {
+			case auth.ClientTokenRejected:
+				prog.Send(tui.InitStatusMsg(auth.ClientTokenStatus))
+				cfg.AppleMediaUserToken = ""
+				cfg.AppleUserToken = ""
+				_ = cfg.Save("")
+				clientAuthRejected = true
+			case auth.DeveloperTokenRejected:
+				prog.Send(tui.InitStatusMsg(auth.DeveloperTokenStatus))
+			case auth.TokensValid:
+			}
+		} else if cfg.AppleUserToken != "" {
 			prog.Send(tui.InitStatusMsg("Checking Apple Music session..."))
 			switch auth.CheckTokens(cfg.AppleDeveloperToken, cfg.AppleUserToken) {
 			case auth.UserTokenRejected:
@@ -70,9 +84,19 @@ func runCDPFlow(cfg *config.Config, opts tui.Options, onUserToken, onStorefront 
 			return
 		}
 
-		if cfg.AppleUserToken == "" {
+		if clientAuthRejected || !auth.HasUserToken(cfg) {
 			prog.Send(tui.InitStatusMsg("Authorizing with Apple Music..."))
-			if err := auth.Login(cfg); err != nil {
+			var loginErr error
+			if clientAuthRejected || auth.ClientTokenMode(cfg) || cfg.AppleDeveloperToken == "" {
+				loginErr = auth.LoginClient(cfg)
+			} else {
+				loginErr = auth.Login(cfg)
+			}
+			if loginErr != nil {
+				prog.Send(tui.InitErrMsg{Err: fmt.Errorf("authentication: %w", loginErr)})
+				return
+			}
+			if err := auth.Prepare(cfg); err != nil {
 				prog.Send(tui.InitErrMsg{Err: fmt.Errorf("authentication: %w", err)})
 				return
 			}
@@ -89,7 +113,16 @@ func runCDPFlow(cfg *config.Config, opts tui.Options, onUserToken, onStorefront 
 		cdpPlayer.OnSessionExpired = func() {
 			prog.Send(tui.SessionExpiredMsg{})
 			go func() {
-				if err := auth.Login(cfg); err != nil {
+				var err error
+				if auth.ClientTokenMode(cfg) {
+					err = auth.LoginClient(cfg)
+					if err == nil {
+						err = auth.Prepare(cfg)
+					}
+				} else {
+					err = auth.Login(cfg)
+				}
+				if err != nil {
 					prog.Send(tui.InitErrMsg{Err: fmt.Errorf("re-auth: %w", err)})
 					return
 				}

@@ -53,21 +53,40 @@ brew install --cask google-chrome
 
 Demo mode does not require Chrome, Apple credentials, or network access.
 
-## Full development setup (Apple credentials required)
+## Running the full player
 
-Full-track streaming requires:
+There are two authentication paths:
+
+### Release-style client-token flow
+
+The release binary does not embed an Apple Developer token. It discovers
+Apple Music's public web token at runtime and uses the `media-user-token` cookie
+from a signed-in Apple Music web session:
+
+```sh
+go install mvdan.cc/garble@v0.16.0
+make release
+./vibez auth login
+```
+
+The login page explains how to copy the cookie from Apple Music web
+Developer Tools. An Apple Music subscription is required.
+
+### Official MusicKit flow
+
+Full-track streaming through the official MusicKit flow requires:
 
 1. **Apple Developer Program membership** (~$99/year, [developer.apple.com](https://developer.apple.com))
 2. A **MusicKit** identifier + private key in your developer account
 3. An **Apple Music subscription** for the Apple ID you'll use
 
-### Generate a developer token
+Generate a developer token for local testing:
 
 ```sh
 go run ./scripts/gen-devtoken
 ```
 
-Follow the prompts to paste your MusicKit private key and Key ID.  
+Follow the prompts to paste your MusicKit private key and Key ID.
 The token is written to `~/.config/vibez/config.json`.
 
 ### First run
@@ -76,19 +95,23 @@ The token is written to `~/.config/vibez/config.json`.
 go run .
 ```
 
-On Linux, Chrome (~150 MB, Widevine-enabled) is downloaded on first launch to `~/.cache/vibez/chrome`, and the Playwright driver is stored in `~/.cache/vibez/driver`.
-On macOS, vibez uses the installed Google Chrome app.
-Your Apple ID is authorised in a popup browser window; the user token is cached in the config file.
+On Linux, Chrome (~150 MB, Widevine-enabled) is downloaded on first launch to
+`~/.cache/vibez/chrome`, and the Playwright driver is stored in
+`~/.cache/vibez/driver`. On macOS, vibez uses the installed Google Chrome app.
+The selected authentication flow then caches its credential in the config file.
 
 ---
 
 ## Building
 
 ```sh
-# Standard build (uses embedded developer token if present)
+# Release-style client-token binary; no Apple Developer credentials.
+make release
+
+# Standard source build.
 make build
 
-# Build with your own token baked in (for local testing)
+# Build with your own developer token baked in (official MusicKit testing).
 APPLE_KEY_ID=... APPLE_TEAM_ID=... APPLE_PRIVATE_KEY="$(cat AuthKey.p8)" make build-with-token
 ```
 

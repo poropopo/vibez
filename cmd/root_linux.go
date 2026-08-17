@@ -47,7 +47,21 @@ func runPlatform(cfg *config.Config, iconPath string, opts tui.Options, onUserTo
 func runWebKitFlow(cfg *config.Config, iconPath string, opts tui.Options, onUserToken, onStorefront func(string), audioBitrateKbps int) error {
 	fmt.Fprintln(os.Stderr, "Engine: WebKit + GStreamer (30 s preview, bitrate changes unsupported)")
 
-	if cfg.AppleUserToken != "" {
+	clientAuthRejected := false
+	if auth.ClientTokenMode(cfg) {
+		fmt.Fprintln(os.Stderr, "Checking Apple Music client token...")
+		switch auth.CheckClientToken(cfg.AppleDeveloperToken, cfg.AppleMediaUserToken) {
+		case auth.ClientTokenRejected:
+			fmt.Fprintln(os.Stderr, auth.ClientTokenStatus)
+			cfg.AppleMediaUserToken = ""
+			cfg.AppleUserToken = ""
+			_ = cfg.Save("")
+			clientAuthRejected = true
+		case auth.DeveloperTokenRejected:
+			fmt.Fprintln(os.Stderr, auth.DeveloperTokenHelp)
+		case auth.TokensValid:
+		}
+	} else if cfg.AppleUserToken != "" {
 		fmt.Fprintln(os.Stderr, "Checking Apple Music session...")
 		switch auth.CheckTokens(cfg.AppleDeveloperToken, cfg.AppleUserToken) {
 		case auth.UserTokenRejected:
@@ -61,8 +75,17 @@ func runWebKitFlow(cfg *config.Config, iconPath string, opts tui.Options, onUser
 		case auth.TokensValid:
 		}
 	}
-	if cfg.AppleUserToken == "" {
-		if err := auth.Login(cfg); err != nil {
+	if clientAuthRejected || !auth.HasUserToken(cfg) {
+		var loginErr error
+		if clientAuthRejected || auth.ClientTokenMode(cfg) || cfg.AppleDeveloperToken == "" {
+			loginErr = auth.LoginClient(cfg)
+		} else {
+			loginErr = auth.Login(cfg)
+		}
+		if loginErr != nil {
+			return fmt.Errorf("authentication: %w", loginErr)
+		}
+		if err := auth.Prepare(cfg); err != nil {
 			return fmt.Errorf("authentication: %w", err)
 		}
 	}

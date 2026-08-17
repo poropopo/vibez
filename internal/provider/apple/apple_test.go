@@ -64,6 +64,15 @@ func TestIsAuthenticated_MissingUserToken(t *testing.T) {
 		t.Error("expected not authenticated (missing user token)")
 	}
 }
+func TestIsAuthenticated_ClientToken(t *testing.T) {
+	cfg := newAuthedConfig()
+	cfg.AppleUserToken = ""
+	cfg.AppleMediaUserToken = "media-token"
+	p := apple.New(cfg)
+	if !p.IsAuthenticated() {
+		t.Error("expected client-token authentication, got false")
+	}
+}
 
 func TestName(t *testing.T) {
 	p := apple.New(newAuthedConfig())
@@ -146,6 +155,46 @@ func TestSearch_ReturnsTracksAlbumsPlaylists(t *testing.T) {
 	}
 	if len(result.Playlists) != 1 || result.Playlists[0].ID != "p1" {
 		t.Errorf("Playlists mismatch: %+v", result.Playlists)
+	}
+}
+func TestSearch_UsesMediaUserToken(t *testing.T) {
+	var sawMediaToken atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer web-token" {
+			t.Errorf("Authorization header = %q", r.Header.Get("Authorization"))
+		}
+		if r.Header.Get("Media-User-Token") != "media-token" {
+			t.Errorf("Media-User-Token header = %q", r.Header.Get("Media-User-Token"))
+		}
+		if r.Header.Get("Origin") != "https://music.apple.com" {
+			t.Errorf("Origin header = %q", r.Header.Get("Origin"))
+		}
+		if r.Header.Get("Referer") != "https://music.apple.com/" {
+			t.Errorf("Referer header = %q", r.Header.Get("Referer"))
+		}
+		if r.Header.Get("x-apple-renewal") != "true" {
+			t.Errorf("x-apple-renewal header = %q", r.Header.Get("x-apple-renewal"))
+		}
+		if r.Header.Get("Music-User-Token") != "" {
+			t.Errorf("Music-User-Token should be unset, got %q", r.Header.Get("Music-User-Token"))
+		}
+		sawMediaToken.Store(true)
+		writeJSON(t, w, map[string]any{"results": map[string]any{}})
+	}))
+	defer srv.Close()
+
+	cfg := &config.Config{
+		AppleDeveloperToken: "web-token",
+		AppleMediaUserToken: "media-token",
+		StoreFront:          "us",
+	}
+	p := apple.New(cfg)
+	p.SetBaseURL(srv.URL)
+	if _, err := p.Search(context.Background(), "test"); err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if !sawMediaToken.Load() {
+		t.Fatal("search did not send a media-user-token")
 	}
 }
 
@@ -356,11 +405,11 @@ func TestSearch_HTTPError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for HTTP 401, got nil")
 	}
-	if !strings.Contains(err.Error(), "Re-run `vibez login`") {
+	if !strings.Contains(err.Error(), "vibez auth login") {
 		t.Fatalf("expected actionable auth guidance, got %q", err)
 	}
-}
 
+}
 func TestSearch_ContextCancelled(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(100 * time.Millisecond)
@@ -911,8 +960,8 @@ func TestGetLibraryTracks_HTTPUnauthorizedHasGuidance(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for HTTP 401, got nil")
 	}
-	if !strings.Contains(err.Error(), "refresh apple_developer_token") {
-		t.Fatalf("expected developer token guidance, got %q", err)
+	if !strings.Contains(err.Error(), "saved Apple Music credential") {
+		t.Fatalf("expected Apple Music credential guidance, got %q", err)
 	}
 }
 
