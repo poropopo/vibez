@@ -2964,6 +2964,18 @@ func (m *Model) textInputCursor() *tea.Cursor {
 		commandPrefix := styles.ModeCommand.Render("CMD") + "  :"
 		x = 2 + lipgloss.Width(commandPrefix) + lipgloss.Width(m.cmdBuf)
 		y = 5 + m.nowPlayingHeight() + m.panelHeight()
+	case modeNormal:
+		if m.vibe == nil {
+			return nil
+		}
+		cursor := m.vibe.Cursor()
+		if cursor == nil {
+			return nil
+		}
+		inner := m.width - 2
+		splitW := inner / 2
+		x = splitW + 5 + cursor.X
+		y = 7 + m.nowPlayingHeight() + cursor.Y
 	default:
 		return nil
 	}

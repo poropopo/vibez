@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // --- NewVibe ---
@@ -21,6 +22,39 @@ func TestNewVibe_NotFocused(t *testing.T) {
 	v := NewVibe()
 	if v.IsFocused() {
 		t.Error("NewVibe should not be focused initially")
+	}
+}
+
+func TestVibe_Cursor_OnlyWhenFocused(t *testing.T) {
+	v := NewVibe()
+	if v.Cursor() != nil {
+		t.Fatal("unfocused vibe should not expose a cursor")
+	}
+
+	v.Focus()
+	v.Lines(40, 8, 0)
+	if v.Cursor() == nil {
+		t.Fatal("focused vibe should expose a native cursor")
+	}
+
+	v.SetSearching()
+	if v.Cursor() != nil {
+		t.Fatal("searching vibe should hide its input cursor")
+	}
+}
+
+func TestVibe_Cursor_UsesDisplayWidthForJapanese(t *testing.T) {
+	v := NewVibe()
+	v.Focus()
+	v.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "日本"})
+	v.Lines(40, 8, 0)
+
+	cursor := v.Cursor()
+	if cursor == nil {
+		t.Fatal("focused vibe should expose a native cursor")
+	}
+	if cursor.X != lipgloss.Width("日本") {
+		t.Errorf("cursor.X = %d, want %d", cursor.X, lipgloss.Width("日本"))
 	}
 }
 

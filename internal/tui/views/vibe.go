@@ -86,6 +86,7 @@ type VibeModel struct {
 
 func NewVibe() *VibeModel {
 	ti := textinput.New()
+	ti.SetVirtualCursor(false)
 	ti.Placeholder = "late night coding, gym, rainy day…"
 	ti.CharLimit = 80
 	ti.Prompt = ""
@@ -126,6 +127,28 @@ func (v *VibeModel) PickerActive() bool { return v.state == vibeDiscoveryPicker 
 
 // IsFocused reports whether the vibe panel is capturing keyboard input.
 func (v *VibeModel) IsFocused() bool { return v.state == vibeInputting }
+
+// Cursor returns the native terminal cursor for the focused vibe input.
+// The top-level model offsets it into the right-hand panel.
+func (v *VibeModel) Cursor() *tea.Cursor {
+	if !v.IsFocused() {
+		return nil
+	}
+	cursor := v.input.Cursor()
+	if cursor == nil {
+		return nil
+	}
+
+	// textinput.Position is a rune index, while a terminal cursor uses
+	// display columns. Recompute the offset so wide characters stay aligned.
+	runes := []rune(v.input.Value())
+	pos := min(v.input.Position(), len(runes))
+	cursor.X = lipgloss.Width(string(runes[:pos]))
+	if width := v.input.Width(); width > 0 {
+		cursor.X = min(cursor.X, width)
+	}
+	return cursor
+}
 
 // SetSearching transitions the panel to the searching state.
 // Called by the model immediately after receiving VibeQueryMsg.

@@ -2906,6 +2906,29 @@ func TestModel_View_CommandCursorTracksUnicodeInput(t *testing.T) {
 	}
 }
 
+func TestModel_View_VibeCursorTracksJapaneseInput(t *testing.T) {
+	m := newModel(nil)
+	m.width = 100
+	m.height = 30
+	m.introStep = introDone
+	m.vibe.Focus()
+	m.vibe.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "日本"})
+
+	view := m.View()
+	if view.Cursor == nil {
+		t.Fatal("focused vibe mode should expose a native terminal cursor")
+	}
+
+	inner := m.width - 2
+	splitW := inner / 2
+	wantX := splitW + 5 + lipgloss.Width("日本")
+	wantY := 7 + m.nowPlayingHeight()
+	if view.Cursor.X != wantX || view.Cursor.Y != wantY {
+		t.Errorf("vibe cursor = (%d, %d), want (%d, %d)",
+			view.Cursor.X, view.Cursor.Y, wantX, wantY)
+	}
+}
+
 // ─── Additional Update coverage ─────────────────────────────────────────────
 
 func TestModel_Update_GlowTickMsg(t *testing.T) {
